@@ -1,4 +1,4 @@
-[![Java CI](https://github.com/AleenShaer/smart-food-delivery-system/actions/workflows/ci.yml/badge.svg)](https://github.com/AleenShaer/smart-food-delivery-system/actions/workflows/ci.yml)
+[![Java CI](https://github.com/AleenShaer/smart-food-delivery-system/actions/workflows/ci.yml/badge.svg?branch=feature%2Fsprint-1&event=push)](https://github.com/AleenShaer/smart-food-delivery-system/actions/workflows/ci.yml)
 # Smart Food Delivery - Sprint 1
 
 Java 17, Maven. Console application with in-memory demo data.

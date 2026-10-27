@@ -1,0 +1,6 @@
+R1|Shawarma|18.00|true
+R1|Salad|10.50|true
+R1|Soup|8.00|false
+R2|Pizza|30.00|true
+R3|Burger|22.00|true
+R3|Fries|7.00|true

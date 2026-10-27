@@ -1,0 +1,2 @@
+customer|customer123|CUSTOMER
+manager|manager123|MANAGER

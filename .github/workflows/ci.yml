@@ -1,0 +1,54 @@
+name: Java CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v6.1.0
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6.1.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Build, test and check coverage
+        run: mvn -B -ntp clean verify
+
+      - name: Save test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: test-and-coverage-reports
+          path: |
+            target/surefire-reports/
+            target/site/jacoco/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Prepare runnable package
+        run: |
+          mkdir -p target/distribution
+          cp target/smart-food-delivery-1.0-SNAPSHOT.jar target/distribution/app.jar
+          cp -r data target/distribution/data
+          printf '%s\n' 'Requires Java 17 or later.' 'Open a terminal in this folder.' 'Run: java -jar app.jar' > target/distribution/RUN.txt
+
+      - name: Save runnable package
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: smart-food-delivery
+          path: target/distribution/
+          if-no-files-found: error
+          retention-days: 14

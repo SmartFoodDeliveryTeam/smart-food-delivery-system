@@ -1,14 +1,22 @@
 package presentation;
 
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Scanner;
 
 import application.usecase.AuthService;
 import application.usecase.CatalogService;
+import application.usecase.OrderService;
 import domain.model.MenuItem;
+import domain.model.Order;
+import domain.model.OrderItem;
 import domain.model.Restaurant;
+import domain.model.Role;
 import domain.model.User;
+import infrastructure.persistence.FileDeliveryPolicy;
+import infrastructure.persistence.FileOrderRepository;
 import infrastructure.persistence.FileRestaurantRepository;
 import infrastructure.persistence.FileUserRepository;
 
@@ -16,21 +24,35 @@ public class Main {
     public static void main(String[] args) {
         Path dataDirectory = args.length == 0 ? Path.of("data") : Path.of(args[0]);
         AuthService auth = new AuthService(new FileUserRepository(dataDirectory.resolve("users.txt")));
-        CatalogService catalog = new CatalogService(new FileRestaurantRepository(
-                dataDirectory.resolve("restaurants.txt"), dataDirectory.resolve("menu-items.txt")));
+        FileRestaurantRepository restaurants = new FileRestaurantRepository(
+                dataDirectory.resolve("restaurants.txt"), dataDirectory.resolve("menu-items.txt"));
+        CatalogService catalog = new CatalogService(restaurants);
+        OrderService orders = null;
 
         try (Scanner scanner = new Scanner(System.in)) {
             System.out.println("Smart Food Delivery Management System");
-            if (!login(scanner, auth)) {
+            User user = login(scanner, auth);
+            if (user == null) {
                 return;
             }
             while (true) {
-                System.out.println("\n1. View restaurants\n2. View menu\n0. Exit");
+                System.out.println("\n1. View restaurants\n2. View menu"
+                        + "\n3. Place order\n4. View order\n5. Cancel order");
+                if (user.getRole() == Role.MANAGER) {
+                    System.out.println("6. Start preparation");
+                }
+                System.out.println("0. Exit");
                 String choice = readInput(scanner, "Choose: ");
                 if (choice == null || choice.equals("0")) {
                     return;
                 }
-                switch (choice) {
+                try {
+                    if (List.of("3", "4", "5", "6").contains(choice) && orders == null) {
+                        orders = new OrderService(restaurants,
+                                new FileOrderRepository(dataDirectory.resolve("orders.txt")),
+                                FileDeliveryPolicy.load(dataDirectory.resolve("delivery-policy.txt")));
+                    }
+                    switch (choice) {
                     case "1" -> showRestaurants(catalog);
                     case "2" -> {
                         showRestaurants(catalog);
@@ -40,7 +62,23 @@ public class Main {
                         }
                         showMenu(catalog, id);
                     }
+                    case "3" -> placeOrder(scanner, catalog, orders, user);
+                    case "4", "5", "6" -> {
+                        String id = readInput(scanner, "Order ID: ");
+                        if (id == null) {
+                            return;
+                        }
+                        Order order = switch (choice) {
+                            case "4" -> orders.getOrder(user, id.trim());
+                            case "5" -> orders.cancelOrder(user, id.trim());
+                            default -> orders.startPreparation(user, id.trim());
+                        };
+                        printOrder(order);
+                    }
                     default -> System.out.println("Invalid choice");
+                    }
+                } catch (IllegalArgumentException e) {
+                    System.out.println(e.getMessage());
                 }
             }
         } catch (IllegalStateException e) {
@@ -48,20 +86,20 @@ public class Main {
         }
     }
 
-    private static boolean login(Scanner scanner, AuthService auth) {
+    private static User login(Scanner scanner, AuthService auth) {
         while (true) {
             String username = readInput(scanner, "Username (0 to exit): ");
             if (username == null || username.equals("0")) {
-                return false;
+                return null;
             }
             String password = readInput(scanner, "Password: ");
             if (password == null) {
-                return false;
+                return null;
             }
             try {
                 User user = auth.login(username, password);
                 System.out.println("Login successful: " + user.getUsername() + " (" + user.getRole() + ")");
-                return true;
+                return user;
             } catch (IllegalArgumentException e) {
                 System.out.println(e.getMessage());
             }
@@ -80,16 +118,77 @@ public class Main {
 
     private static void showMenu(CatalogService catalog, String id) {
         try {
-            List<MenuItem> menu = catalog.getAvailableMenu(id);
-            if (menu.isEmpty()) {
-                System.out.println("No available items");
-            }
-            for (MenuItem item : menu) {
-                System.out.println(item.getName() + " - " + item.getPrice().toPlainString() + " NIS");
-            }
+            printMenu(catalog.getAvailableMenu(id));
         } catch (IllegalArgumentException e) {
             System.out.println(e.getMessage());
         }
+    }
+
+    private static void printMenu(List<MenuItem> menu) {
+        if (menu.isEmpty()) {
+            System.out.println("No available items");
+        }
+        for (MenuItem item : menu) {
+            System.out.println(item.getId() + " - " + item.getName() + " - " + item.getPrice().toPlainString() + " NIS");
+        }
+    }
+
+    private static void placeOrder(Scanner scanner, CatalogService catalog, OrderService orders, User user) {
+        if (user.getRole() != Role.CUSTOMER) {
+            throw new IllegalArgumentException("A customer login is required");
+        }
+        showRestaurants(catalog);
+        String restaurantId = readInput(scanner, "Restaurant ID: ");
+        if (restaurantId == null) {
+            return;
+        }
+        restaurantId = restaurantId.trim();
+        List<MenuItem> menu = catalog.getAvailableMenu(restaurantId);
+        printMenu(menu);
+        Map<String, Integer> quantities = new LinkedHashMap<>();
+        while (true) {
+            String itemId = readInput(scanner, "Item ID (0 to finish): ");
+            if (itemId == null) {
+                return;
+            }
+            itemId = itemId.trim();
+            if (itemId.equals("0")) {
+                break;
+            }
+            String enteredQuantity = readInput(scanner, "Quantity: ");
+            if (enteredQuantity == null) {
+                return;
+            }
+            int quantity;
+            try {
+                quantity = Integer.parseInt(enteredQuantity.trim());
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("Quantity must be a positive whole number");
+            }
+            if (quantity <= 0) {
+                throw new IllegalArgumentException("Quantity must be a positive whole number");
+            }
+            if (quantities.putIfAbsent(itemId, quantity) != null) {
+                throw new IllegalArgumentException("Enter each item once with its full quantity");
+            }
+        }
+        String address = readInput(scanner, "Delivery address (city;street;building): ");
+        if (address != null) {
+            printOrder(orders.placeOrder(user, restaurantId, quantities, address.trim()));
+        }
+    }
+
+    private static void printOrder(Order order) {
+        System.out.println("Order ID: " + order.getId());
+        System.out.println("Customer: " + order.getCustomerUsername());
+        System.out.println("Restaurant: " + order.getRestaurantId());
+        System.out.println("Address: " + order.getDeliveryAddress());
+        System.out.println("Status: " + order.getStatus());
+        for (OrderItem item : order.getItems()) {
+            System.out.println(item.name() + " x " + item.quantity() + " @ "
+                    + item.unitPrice().toPlainString() + " = " + item.subtotal().toPlainString() + " NIS");
+        }
+        System.out.println("Total: " + order.getTotal().toPlainString() + " NIS");
     }
 
     private static String readInput(Scanner scanner, String prompt) {

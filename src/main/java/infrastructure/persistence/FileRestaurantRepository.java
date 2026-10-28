@@ -1,8 +1,5 @@
 package infrastructure.persistence;
 
-import application.port.RestaurantRepository;
-import domain.model.MenuItem;
-import domain.model.Restaurant;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -14,6 +11,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+
+import application.port.RestaurantRepository;
+import domain.model.MenuItem;
+import domain.model.Restaurant;
 
 public class FileRestaurantRepository implements RestaurantRepository {
     private final Path restaurantsFile;
@@ -36,12 +37,18 @@ public class FileRestaurantRepository implements RestaurantRepository {
                 }
                 menus.put(id, new ArrayList<>());
             }
-            for (String[] fields : readRows(menuFile, 4)) {
+            for (String[] fields : readRows(menuFile, 4, 5)) {
                 List<MenuItem> menu = menus.get(fields[0]);
                 if (menu == null) {
                     throw new IllegalArgumentException("Unknown restaurant ID: " + fields[0]);
                 }
-                menu.add(new MenuItem(fields[1], new BigDecimal(fields[2]), parseBoolean(fields[3])));
+                int offset = fields.length == 5 ? 1 : 0;
+                String itemId = fields[1];
+                if (menu.stream().anyMatch(item -> item.getId().equals(itemId))) {
+                    throw new IllegalArgumentException("Duplicate item ID in restaurant: " + itemId);
+                }
+                menu.add(new MenuItem(itemId, fields[1 + offset], new BigDecimal(fields[2 + offset]),
+                        parseBoolean(fields[3 + offset])));
             }
             List<Restaurant> result = new ArrayList<>();
             for (String[] fields : restaurants.values()) {
@@ -62,14 +69,14 @@ public class FileRestaurantRepository implements RestaurantRepository {
                 .findFirst();
     }
 
-    private List<String[]> readRows(Path file, int columnCount) throws IOException {
+    private List<String[]> readRows(Path file, int... columnCounts) throws IOException {
         List<String[]> rows = new ArrayList<>();
         for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
             if (line.isBlank()) {
                 continue;
             }
             String[] fields = line.split("\\|", -1);
-            if (fields.length != columnCount) {
+            if (java.util.Arrays.stream(columnCounts).noneMatch(count -> fields.length == count)) {
                 throw new IllegalArgumentException("Wrong number of fields in " + file.getFileName());
             }
             rows.add(fields);

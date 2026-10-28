@@ -1,9 +1,13 @@
 package domain.model;
 import java.util.Objects;
 
+/** A demo account used for customer and manager login. */
 public class User {
+    /** Login name identifying the account. */
     private final String username;
+    /** Password for the local demonstration account. */
     private final String password;
+    /** Permissions assigned to the account. */
     private final Role role;
 
     /**
@@ -35,7 +39,7 @@ public class User {
     }
 
     /**
-     * Checks the  password without exposing it.
+     * Checks the password without exposing it.
      * @param enteredPassword password entered at login
      * @return whether the password matches
      */

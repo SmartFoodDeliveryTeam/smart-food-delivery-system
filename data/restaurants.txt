@@ -1,3 +1,4 @@
 R1|Olive Kitchen|true
 R2|Pizza House|false
 R3|Burger Corner|true
+R4|Outside Kitchen|true

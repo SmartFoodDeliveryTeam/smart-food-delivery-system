@@ -5,3 +5,6 @@ target/
 .classpath
 .project
 .settings/
+
+data/orders.txt
+data/orders-*.tmp

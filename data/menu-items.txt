@@ -1,6 +1,7 @@
-R1|Shawarma|18.00|true
-R1|Salad|10.50|true
-R1|Soup|8.00|false
-R2|Pizza|30.00|true
-R3|Burger|22.00|true
-R3|Fries|7.00|true
+R1|M1|Shawarma|18.00|true
+R1|M2|Salad|10.50|true
+R1|M3|Soup|8.00|false
+R2|M4|Pizza|30.00|true
+R3|M5|Burger|22.00|true
+R3|M6|Fries|7.00|true
+R4|M7|Falafel|12.00|true

@@ -3,7 +3,6 @@ package application.usecase;
 import application.port.UserRepository;
 import domain.model.Role;
 import domain.model.User;
-import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

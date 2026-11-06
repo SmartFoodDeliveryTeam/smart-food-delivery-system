@@ -5,6 +5,7 @@ import application.port.RestaurantRepository;
 import domain.model.MenuItem;
 import domain.model.Order;
 import domain.model.OrderItem;
+import domain.model.OrderEvent;
 import domain.model.OrderStatus;
 import domain.model.Restaurant;
 import domain.model.Role;
@@ -19,11 +20,18 @@ public class OrderService {
     private final RestaurantRepository restaurants;
     private final OrderRepository orders;
     private final DeliveryPolicy policy;
+    private final OrderEventPublisher events;
 
     public OrderService(RestaurantRepository restaurants, OrderRepository orders, DeliveryPolicy policy) {
+        this(restaurants, orders, policy, new OrderEventPublisher(List.of()));
+    }
+
+    public OrderService(RestaurantRepository restaurants, OrderRepository orders, DeliveryPolicy policy,
+                        OrderEventPublisher events) {
         this.restaurants = restaurants;
         this.orders = orders;
         this.policy = policy;
+        this.events = events;
     }
 
     public Order placeOrder(User customer, String restaurantId, Map<String, Integer> quantities, String address) {
@@ -57,8 +65,7 @@ public class OrderService {
         Order order = new Order(UUID.randomUUID().toString(), customer.getUsername(), restaurantId,
                 address, items, OrderStatus.PENDING);
         policy.validate(restaurantId, address, order.getTotal());
-        orders.save(order);
-        return order;
+        return saveStatusChange(null, order);
     }
 
     public Order getOrder(User user, String id) {
@@ -75,18 +82,39 @@ public class OrderService {
 
     public Order cancelOrder(User customer, String id) {
         requireCustomer(customer);
-        Order cancelled = getOrder(customer, id).cancel();
-        orders.save(cancelled);
-        return cancelled;
+        Order before = getOrder(customer, id);
+        return saveStatusChange(before, before.cancel());
     }
 
     public Order startPreparation(User manager, String id) {
         if (manager == null || manager.getRole() != Role.MANAGER) {
             throw new IllegalArgumentException("Only a manager can start preparation");
         }
-        Order preparing = getOrder(manager, id).startPreparation();
-        orders.save(preparing);
-        return preparing;
+        Order before = getOrder(manager, id);
+        return saveStatusChange(before, before.startPreparation());
+    }
+
+    public Order sendOutForDelivery(User manager, String id) {
+        if (manager == null || manager.getRole() != Role.MANAGER) {
+            throw new IllegalArgumentException("Only a manager can send orders out for delivery");
+        }
+        Order before = getOrder(manager, id);
+        return saveStatusChange(before, before.sendOutForDelivery());
+    }
+
+    public Order markDelivered(User manager, String id) {
+        if (manager == null || manager.getRole() != Role.MANAGER) {
+            throw new IllegalArgumentException("Only a manager can mark orders delivered");
+        }
+        Order before = getOrder(manager, id);
+        return saveStatusChange(before, before.markDelivered());
+    }
+
+    private Order saveStatusChange(Order before, Order after) {
+        orders.save(after);
+        events.publish(new OrderEvent(OrderEvent.Type.STATUS_CHANGED, after,
+                before == null ? null : before.getStatus()));
+        return after;
     }
 
     private void requireCustomer(User user) {

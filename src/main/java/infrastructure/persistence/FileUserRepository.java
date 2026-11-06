@@ -27,10 +27,11 @@ public class FileUserRepository implements UserRepository {
                     continue;
                 }
                 String[] fields = line.split("\\|", -1);
-                if (fields.length != 3) {
-                    throw new IllegalArgumentException("Expected username|password|role");
+                if (fields.length != 3 && fields.length != 4) {
+                    throw new IllegalArgumentException("Expected username|password|role with optional |email");
                 }
-                User user = new User(fields[0], fields[1], Role.valueOf(fields[2]));
+                String email = fields.length == 4 && !fields[3].isBlank() ? fields[3].trim() : null;
+                User user = new User(fields[0], fields[1], Role.valueOf(fields[2]), email);
                 if (users.putIfAbsent(user.getUsername(), user) != null) {
                     throw new IllegalArgumentException("Duplicate username: " + user.getUsername());
                 }

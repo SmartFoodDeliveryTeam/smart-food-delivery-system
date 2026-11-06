@@ -3,5 +3,7 @@ package domain.model;
 public enum OrderStatus {
     PENDING,
     PREPARING,
-    CANCELLED
+    CANCELLED,
+    OUT_FOR_DELIVERY,
+    DELIVERED
 }

@@ -8,3 +8,7 @@ target/
 
 data/orders.txt
 data/orders-*.tmp
+
+.env
+.env.*
+!.env.example

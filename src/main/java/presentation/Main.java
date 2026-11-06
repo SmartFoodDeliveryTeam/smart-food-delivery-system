@@ -1,45 +1,61 @@
 package presentation;
 
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Scanner;
 
 import application.usecase.AuthService;
 import application.usecase.CatalogService;
 import application.usecase.OrderService;
-import domain.model.MenuItem;
+import application.usecase.DriverAssignmentService;
+import application.usecase.OrderEventPublisher;
+import application.usecase.CustomerNotificationObserver;
+import domain.model.Driver;
+import domain.policy.DriverSelectionStrategy;
+import domain.policy.NearestDriverStrategy;
+import domain.policy.FastestDriverStrategy;
+import infrastructure.persistence.FileDriverRepository;
+import infrastructure.notification.NotificationFactory;
 import domain.model.Order;
 import domain.model.OrderItem;
-import domain.model.Restaurant;
 import domain.model.Role;
+import domain.model.MenuItem;
+import domain.model.Restaurant;
 import domain.model.User;
-import infrastructure.persistence.FileDeliveryPolicy;
-import infrastructure.persistence.FileOrderRepository;
 import infrastructure.persistence.FileRestaurantRepository;
 import infrastructure.persistence.FileUserRepository;
+import infrastructure.persistence.FileOrderRepository;
+import infrastructure.persistence.FileDeliveryPolicy;
 
 public class Main {
     public static void main(String[] args) {
         Path dataDirectory = args.length == 0 ? Path.of("data") : Path.of(args[0]);
-        AuthService auth = new AuthService(new FileUserRepository(dataDirectory.resolve("users.txt")));
+        FileUserRepository users = new FileUserRepository(dataDirectory.resolve("users.txt"));
+        AuthService auth = new AuthService(users);
         FileRestaurantRepository restaurants = new FileRestaurantRepository(
                 dataDirectory.resolve("restaurants.txt"), dataDirectory.resolve("menu-items.txt"));
         CatalogService catalog = new CatalogService(restaurants);
-        OrderService orders = null;
-
+        FileOrderRepository orderStorage = new FileOrderRepository(dataDirectory.resolve("orders.txt"));
         try (Scanner scanner = new Scanner(System.in)) {
             System.out.println("Smart Food Delivery Management System");
             User user = login(scanner, auth);
             if (user == null) {
                 return;
             }
+            Map<String, String> notificationSettings = NotificationFactory.loadSettings(Path.of("."), System.getenv());
+            OrderEventPublisher events = new OrderEventPublisher(List.of(
+                    new CustomerNotificationObserver(NotificationFactory.create(users, notificationSettings))));
+            DriverAssignmentService assignments = new DriverAssignmentService(
+                    new FileDriverRepository(dataDirectory.resolve("drivers.txt"), orderStorage), orderStorage, events);
+            OrderService orders = null;
             while (true) {
                 System.out.println("\n1. View restaurants\n2. View menu"
                         + "\n3. Place order\n4. View order\n5. Cancel order");
                 if (user.getRole() == Role.MANAGER) {
-                    System.out.println("6. Start preparation");
+                    System.out.println("6. Start preparation\n7. View drivers\n8. Assign driver"
+                            + "\n9. Send out for delivery\n10. Mark delivered");
                 }
                 System.out.println("0. Exit");
                 String choice = readInput(scanner, "Choose: ");
@@ -47,10 +63,9 @@ public class Main {
                     return;
                 }
                 try {
-                    if (List.of("3", "4", "5", "6").contains(choice) && orders == null) {
+                    if (List.of("3", "4", "5", "6", "9", "10").contains(choice) && orders == null) {
                         orders = new OrderService(restaurants,
-                                new FileOrderRepository(dataDirectory.resolve("orders.txt")),
-                                FileDeliveryPolicy.load(dataDirectory.resolve("delivery-policy.txt")));
+                                orderStorage, FileDeliveryPolicy.load(dataDirectory.resolve("delivery-policy.txt")), events);
                     }
                     switch (choice) {
                     case "1" -> showRestaurants(catalog);
@@ -63,7 +78,7 @@ public class Main {
                         showMenu(catalog, id);
                     }
                     case "3" -> placeOrder(scanner, catalog, orders, user);
-                    case "4", "5", "6" -> {
+                    case "4", "5", "6", "9", "10" -> {
                         String id = readInput(scanner, "Order ID: ");
                         if (id == null) {
                             return;
@@ -71,10 +86,14 @@ public class Main {
                         Order order = switch (choice) {
                             case "4" -> orders.getOrder(user, id.trim());
                             case "5" -> orders.cancelOrder(user, id.trim());
-                            default -> orders.startPreparation(user, id.trim());
+                            case "6" -> orders.startPreparation(user, id.trim());
+                            case "9" -> orders.sendOutForDelivery(user, id.trim());
+                            default -> orders.markDelivered(user, id.trim());
                         };
                         printOrder(order);
                     }
+                    case "7" -> showDrivers(assignments, user);
+                    case "8" -> assignDriver(scanner, assignments, user);
                     default -> System.out.println("Invalid choice");
                     }
                 } catch (IllegalArgumentException e) {
@@ -178,12 +197,46 @@ public class Main {
         }
     }
 
+    private static void showDrivers(DriverAssignmentService assignments, User user) {
+        List<Driver> drivers = assignments.getDrivers(user);
+        if (drivers.isEmpty()) {
+            System.out.println("No drivers registered");
+        }
+        for (Driver driver : drivers) {
+            System.out.println(driver.id() + " - " + driver.name() + " - " + driver.status()
+                    + " - " + driver.restaurantId() + " - " + driver.distanceKm().toPlainString()
+                    + " km - " + driver.pickupMinutes() + " min");
+        }
+    }
+
+    private static void assignDriver(Scanner scanner, DriverAssignmentService assignments, User user) {
+        if (user.getRole() != Role.MANAGER) {
+            throw new IllegalArgumentException("Only a manager can manage drivers");
+        }
+        String id = readInput(scanner, "Order ID: ");
+        if (id == null) {
+            return;
+        }
+        System.out.println("1. Nearest driver\n2. Fastest driver");
+        String choice = readInput(scanner, "Strategy: ");
+        if (choice == null) {
+            return;
+        }
+        DriverSelectionStrategy strategy = switch (choice.trim()) {
+            case "1" -> new NearestDriverStrategy();
+            case "2" -> new FastestDriverStrategy();
+            default -> throw new IllegalArgumentException("Invalid driver selection strategy");
+        };
+        printOrder(assignments.assignDriver(user, id.trim(), strategy));
+    }
+
     private static void printOrder(Order order) {
         System.out.println("Order ID: " + order.getId());
         System.out.println("Customer: " + order.getCustomerUsername());
         System.out.println("Restaurant: " + order.getRestaurantId());
         System.out.println("Address: " + order.getDeliveryAddress());
         System.out.println("Status: " + order.getStatus());
+        System.out.println("Driver: " + (order.getDriverId() == null ? "Not assigned" : order.getDriverId()));
         for (OrderItem item : order.getItems()) {
             System.out.println(item.name() + " x " + item.quantity() + " @ "
                     + item.unitPrice().toPlainString() + " = " + item.subtotal().toPlainString() + " NIS");

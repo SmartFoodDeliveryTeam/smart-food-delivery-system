@@ -30,6 +30,11 @@ public class FileOrderRepository implements OrderRepository {
     }
 
     @Override
+    public synchronized List<Order> findAll() {
+        return List.copyOf(readOrders().values());
+    }
+
+    @Override
     public synchronized void save(Order order) {
         if (order == null) {
             throw new IllegalArgumentException("Order is required");
@@ -67,16 +72,20 @@ public class FileOrderRepository implements OrderRepository {
                     continue;
                 }
                 String[] fields = line.split("\\|", -1);
-                if (fields.length < 9 || (fields.length - 5) % 4 != 0) {
+                boolean versioned = fields[0].equals("v2");
+                int itemStart = versioned ? 7 : 5;
+                if (fields.length < itemStart + 4 || (fields.length - itemStart) % 4 != 0) {
                     throw new IllegalArgumentException("Wrong number of order fields");
                 }
                 List<OrderItem> items = new ArrayList<>();
-                for (int i = 5; i < fields.length; i += 4) {
+                for (int i = itemStart; i < fields.length; i += 4) {
                     items.add(new OrderItem(decode(fields[i]), decode(fields[i + 1]),
                             new BigDecimal(fields[i + 2]), Integer.parseInt(fields[i + 3])));
                 }
-                Order order = new Order(decode(fields[0]), decode(fields[1]), decode(fields[2]),
-                        decode(fields[3]), items, OrderStatus.valueOf(fields[4]));
+                int offset = versioned ? 1 : 0;
+                String driverId = versioned && !fields[6].isEmpty() ? decode(fields[6]) : null;
+                Order order = new Order(decode(fields[offset]), decode(fields[offset + 1]), decode(fields[offset + 2]),
+                        decode(fields[offset + 3]), items, OrderStatus.valueOf(fields[offset + 4]), driverId);
                 if (orders.putIfAbsent(order.getId(), order) != null) {
                     throw new IllegalArgumentException("Duplicate order ID");
                 }
@@ -88,10 +97,11 @@ public class FileOrderRepository implements OrderRepository {
     }
 
     private String serialize(Order order) {
-        StringBuilder row = new StringBuilder(encode(order.getId())).append('|')
+        StringBuilder row = new StringBuilder("v2|").append(encode(order.getId())).append('|')
                 .append(encode(order.getCustomerUsername())).append('|')
                 .append(encode(order.getRestaurantId())).append('|')
-                .append(encode(order.getDeliveryAddress())).append('|').append(order.getStatus());
+                .append(encode(order.getDeliveryAddress())).append('|').append(order.getStatus()).append('|')
+                .append(order.getDriverId() == null ? "" : encode(order.getDriverId()));
         for (OrderItem item : order.getItems()) {
             row.append('|').append(encode(item.itemId())).append('|').append(encode(item.name()))
                     .append('|').append(item.unitPrice().toPlainString()).append('|').append(item.quantity());

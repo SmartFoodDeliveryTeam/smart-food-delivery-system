@@ -75,7 +75,7 @@ class Sprint2MainTest {
     @Test
     void managerStartsPreparationAndCustomerCannotCancelIt() throws IOException {
         String id = createOrder();
-        String managerOutput = runMain("manager\nmanager123\n4\n" + id + "\n6\n" + id + "\n0\n");
+        String managerOutput = runMain("manager\nmanager123\n4\n" + id + "\n11\n" + id + "\n6\n" + id + "\n0\n");
         assertTrue(managerOutput.contains("6. Start preparation"));
         assertTrue(managerOutput.contains("Status: PREPARING"));
         String before = Files.readString(dataDirectory.resolve("orders.txt"));

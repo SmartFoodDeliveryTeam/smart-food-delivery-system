@@ -12,6 +12,9 @@ public final class Order {
     private final List<OrderItem> items;
     private final OrderStatus status;
     private final String driverId;
+    private final Bill bill;
+    private final PaymentStatus paymentStatus;
+    private final BigDecimal distanceKm;
 
     public Order(String id, String customerUsername, String restaurantId, String deliveryAddress,
                  List<OrderItem> items, OrderStatus status) {
@@ -20,6 +23,13 @@ public final class Order {
 
     public Order(String id, String customerUsername, String restaurantId, String deliveryAddress,
                  List<OrderItem> items, OrderStatus status, String driverId) {
+        this(id, customerUsername, restaurantId, deliveryAddress, items, status, driverId, null,
+                PaymentStatus.UNPAID, BigDecimal.ZERO);
+    }
+
+    public Order(String id, String customerUsername, String restaurantId, String deliveryAddress,
+                 List<OrderItem> items, OrderStatus status, String driverId, Bill bill,
+                 PaymentStatus paymentStatus, BigDecimal distanceKm) {
         if (id == null || id.isBlank() || customerUsername == null || customerUsername.isBlank()
                 || restaurantId == null || restaurantId.isBlank()
                 || deliveryAddress == null || deliveryAddress.isBlank()) {
@@ -34,6 +44,19 @@ public final class Order {
         if ((status == OrderStatus.OUT_FOR_DELIVERY || status == OrderStatus.DELIVERED) && driverId == null) {
             throw new IllegalArgumentException("A delivery order must have an assigned driver");
         }
+        if (distanceKm == null || distanceKm.signum() < 0 || paymentStatus == null) {
+            throw new IllegalArgumentException("Distance and payment status are required");
+        }
+        BigDecimal subtotal = items.stream().map(OrderItem::subtotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (bill != null && bill.subtotal().compareTo(subtotal) != 0) {
+            throw new IllegalArgumentException("Bill subtotal does not match order items");
+        }
+        if (paymentStatus == PaymentStatus.PAID && bill == null) {
+            throw new IllegalArgumentException("A paid order requires a bill");
+        }
+        this.bill = bill;
+        this.paymentStatus = paymentStatus;
+        this.distanceKm = distanceKm;
         this.driverId = driverId;
         this.id = id;
         this.customerUsername = customerUsername;
@@ -51,8 +74,36 @@ public final class Order {
     public OrderStatus getStatus() { return status; }
     public String getDriverId() { return driverId; }
 
+    public Bill getBill() { return bill; }
+    public PaymentStatus getPaymentStatus() { return paymentStatus; }
+    public BigDecimal getDistanceKm() { return distanceKm; }
+
+    public Order withBill(Bill nextBill, BigDecimal distance) {
+        if (status != OrderStatus.PENDING || paymentStatus == PaymentStatus.PAID || bill != null) {
+            throw new IllegalArgumentException("Only unbilled pending orders can be priced");
+        }
+        return copy(status, driverId, Objects.requireNonNull(nextBill), paymentStatus, distance);
+    }
+
+    public Order markPaid() {
+        if (bill == null || paymentStatus == PaymentStatus.PAID || status == OrderStatus.CANCELLED
+                || status == OrderStatus.DELIVERED) {
+            throw new IllegalArgumentException("Order cannot accept payment");
+        }
+        return copy(status, driverId, bill, PaymentStatus.PAID, distanceKm);
+    }
+
+    public Order confirm() {
+        return transition(OrderStatus.PENDING, OrderStatus.CONFIRMED);
+    }
+
+    public Order markReady() {
+        return transition(OrderStatus.PREPARING, OrderStatus.READY);
+    }
+
     public boolean canAssignDriver() {
-        return driverId == null && (status == OrderStatus.PENDING || status == OrderStatus.PREPARING);
+        return driverId == null && (status == OrderStatus.PENDING || status == OrderStatus.CONFIRMED
+                || status == OrderStatus.PREPARING || status == OrderStatus.READY);
     }
 
     public boolean hasActiveDriverAssignment() {
@@ -66,21 +117,18 @@ public final class Order {
         if (selectedDriverId == null || selectedDriverId.isBlank()) {
             throw new IllegalArgumentException("Driver ID is required");
         }
-        return new Order(id, customerUsername, restaurantId, deliveryAddress, items, status, selectedDriverId);
+        return copy(status, selectedDriverId, bill, paymentStatus, distanceKm);
     }
 
     public Order sendOutForDelivery() {
-        if (status != OrderStatus.PREPARING || driverId == null) {
-            throw new IllegalArgumentException("Only preparing orders with an assigned driver can leave for delivery");
+        if (status != OrderStatus.READY || driverId == null) {
+            throw new IllegalArgumentException("Only ready orders with an assigned driver can leave for delivery");
         }
         return withStatus(OrderStatus.OUT_FOR_DELIVERY);
     }
 
     public Order markDelivered() {
-        if (status != OrderStatus.OUT_FOR_DELIVERY) {
-            throw new IllegalArgumentException("Only orders out for delivery can be marked delivered");
-        }
-        return withStatus(OrderStatus.DELIVERED);
+        return transition(OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED);
     }
 
     public BigDecimal getTotal() {
@@ -98,13 +146,23 @@ public final class Order {
     }
 
     public Order startPreparation() {
-        if (status != OrderStatus.PENDING) {
-            throw new IllegalArgumentException("Only pending orders can start preparation");
+        return transition(OrderStatus.CONFIRMED, OrderStatus.PREPARING);
+    }
+
+    private Order transition(OrderStatus expected, OrderStatus next) {
+        if (status != expected) {
+            throw new IllegalArgumentException("Cannot change order status from " + status + " to " + next);
         }
-        return withStatus(OrderStatus.PREPARING);
+        return withStatus(next);
     }
 
     private Order withStatus(OrderStatus next) {
-        return new Order(id, customerUsername, restaurantId, deliveryAddress, items, next, driverId);
+        return copy(next, driverId, bill, paymentStatus, distanceKm);
+    }
+
+    private Order copy(OrderStatus nextStatus, String nextDriver, Bill nextBill,
+                       PaymentStatus nextPayment, BigDecimal distance) {
+        return new Order(id, customerUsername, restaurantId, deliveryAddress, items,
+                nextStatus, nextDriver, nextBill, nextPayment, distance);
     }
 }

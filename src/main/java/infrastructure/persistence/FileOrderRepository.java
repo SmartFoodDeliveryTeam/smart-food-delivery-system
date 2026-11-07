@@ -1,9 +1,11 @@
 package infrastructure.persistence;
 
 import application.port.OrderRepository;
+import domain.model.Bill;
 import domain.model.Order;
 import domain.model.OrderItem;
 import domain.model.OrderStatus;
+import domain.model.PaymentStatus;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -72,8 +74,9 @@ public class FileOrderRepository implements OrderRepository {
                     continue;
                 }
                 String[] fields = line.split("\\|", -1);
-                boolean versioned = fields[0].equals("v2");
-                int itemStart = versioned ? 7 : 5;
+                boolean priced = fields[0].equals("v3");
+                boolean versioned = priced || fields[0].equals("v2");
+                int itemStart = priced ? 14 : versioned ? 7 : 5;
                 if (fields.length < itemStart + 4 || (fields.length - itemStart) % 4 != 0) {
                     throw new IllegalArgumentException("Wrong number of order fields");
                 }
@@ -85,7 +88,11 @@ public class FileOrderRepository implements OrderRepository {
                 int offset = versioned ? 1 : 0;
                 String driverId = versioned && !fields[6].isEmpty() ? decode(fields[6]) : null;
                 Order order = new Order(decode(fields[offset]), decode(fields[offset + 1]), decode(fields[offset + 2]),
-                        decode(fields[offset + 3]), items, OrderStatus.valueOf(fields[offset + 4]), driverId);
+                        decode(fields[offset + 3]), items, OrderStatus.valueOf(fields[offset + 4]), driverId,
+                        priced && !fields[7].isEmpty() ? new Bill(new BigDecimal(fields[7]), new BigDecimal(fields[8]),
+                                new BigDecimal(fields[9]), decode(fields[10])) : null,
+                        priced ? PaymentStatus.valueOf(fields[11]) : PaymentStatus.UNPAID,
+                        priced ? new BigDecimal(fields[12]) : BigDecimal.ZERO);
                 if (orders.putIfAbsent(order.getId(), order) != null) {
                     throw new IllegalArgumentException("Duplicate order ID");
                 }
@@ -97,11 +104,17 @@ public class FileOrderRepository implements OrderRepository {
     }
 
     private String serialize(Order order) {
-        StringBuilder row = new StringBuilder("v2|").append(encode(order.getId())).append('|')
+        StringBuilder row = new StringBuilder("v3|").append(encode(order.getId())).append('|')
                 .append(encode(order.getCustomerUsername())).append('|')
                 .append(encode(order.getRestaurantId())).append('|')
                 .append(encode(order.getDeliveryAddress())).append('|').append(order.getStatus()).append('|')
                 .append(order.getDriverId() == null ? "" : encode(order.getDriverId()));
+        Bill bill = order.getBill();
+        row.append('|').append(bill == null ? "" : bill.subtotal()).append('|')
+                .append(bill == null ? "" : bill.deliveryFee()).append('|')
+                .append(bill == null ? "" : bill.discount()).append('|')
+                .append(bill == null ? "" : encode(bill.pricing())).append('|')
+                .append(order.getPaymentStatus()).append('|').append(order.getDistanceKm()).append('|').append("-");
         for (OrderItem item : order.getItems()) {
             row.append('|').append(encode(item.itemId())).append('|').append(encode(item.name()))
                     .append('|').append(item.unitPrice().toPlainString()).append('|').append(item.quantity());

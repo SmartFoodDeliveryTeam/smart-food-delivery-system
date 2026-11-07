@@ -241,6 +241,7 @@ class OrderServiceTest {
         for (User user : new User[]{null, customer}) {
             assertThrows(IllegalArgumentException.class, () -> service.startPreparation(user, "O1"));
         }
+        when(orders.findById("O1")).thenReturn(Optional.of(pending.confirm()));
         Order preparing = service.startPreparation(manager, "O1");
         assertEquals(OrderStatus.PREPARING, preparing.getStatus());
         assertEquals(OrderStatus.PENDING, pending.getStatus());

@@ -59,7 +59,7 @@ class FileOrderRepositoryTest {
     void preparingStatusPersistsAndRejectedCancellationLeavesExactFileIntact() throws Exception {
         Path file = directory.resolve("orders.txt");
         FileOrderRepository repository = new FileOrderRepository(file);
-        repository.save(order("O1").startPreparation());
+        repository.save(order("O1").confirm().startPreparation());
         String before = Files.readString(file);
         Order preparing = new FileOrderRepository(file).findById("O1").orElseThrow();
         assertThrows(IllegalArgumentException.class, preparing::cancel);

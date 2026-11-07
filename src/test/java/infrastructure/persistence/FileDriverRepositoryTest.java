@@ -46,7 +46,7 @@ class FileDriverRepositoryTest {
         FileDriverRepository drivers = new FileDriverRepository(file, orders);
         orders.save(assigned("O1").cancel());
         assertEquals(DriverStatus.AVAILABLE, drivers.findAll().get(0).status());
-        orders.save(assigned("O2").startPreparation().sendOutForDelivery());
+        orders.save(assigned("O2").confirm().startPreparation().markReady().sendOutForDelivery());
         assertEquals(DriverStatus.BUSY, drivers.findAll().get(0).status());
         orders.save(orders.findById("O2").orElseThrow().markDelivered());
         assertEquals(DriverStatus.AVAILABLE, drivers.findAll().get(0).status());

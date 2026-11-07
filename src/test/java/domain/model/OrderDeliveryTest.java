@@ -23,8 +23,8 @@ class OrderDeliveryTest {
         assertEquals("D1", assigned.getDriverId());
         assertFalse(assigned.canAssignDriver());
         assertTrue(assigned.hasActiveDriverAssignment());
-        Order preparing = assigned.startPreparation();
-        Order out = preparing.sendOutForDelivery();
+        Order preparing = assigned.confirm().startPreparation();
+        Order out = preparing.markReady().sendOutForDelivery();
         Order delivered = out.markDelivered();
         assertEquals(OrderStatus.OUT_FOR_DELIVERY, out.getStatus());
         assertEquals(OrderStatus.DELIVERED, delivered.getStatus());
@@ -41,7 +41,7 @@ class OrderDeliveryTest {
 
     @Test
     void preparingOrderCanBeAssignedAndCancellationReleasesPendingAssignment() {
-        assertEquals("D2", pending().startPreparation().assignDriver("D2").getDriverId());
+        assertEquals("D2", pending().confirm().startPreparation().assignDriver("D2").getDriverId());
         Order cancelled = pending().assignDriver("D1").cancel();
         assertEquals("D1", cancelled.getDriverId());
         assertFalse(cancelled.hasActiveDriverAssignment());
@@ -67,9 +67,11 @@ class OrderDeliveryTest {
         Order order = new Order("O1", "customer", "R1", "Nablus;Street;12", pending().getItems(), status, "D1");
         if (status != OrderStatus.PENDING) {
             assertThrows(IllegalArgumentException.class, order::cancel);
+        }
+        if (status != OrderStatus.CONFIRMED) {
             assertThrows(IllegalArgumentException.class, order::startPreparation);
         }
-        if (status != OrderStatus.PREPARING) {
+        if (status != OrderStatus.READY) {
             assertThrows(IllegalArgumentException.class, order::sendOutForDelivery);
         }
         if (status != OrderStatus.OUT_FOR_DELIVERY) {
@@ -83,7 +85,7 @@ class OrderDeliveryTest {
 
     @Test
     void unassignedOrderCannotLeaveAndTerminalOrdersCannotReceiveDrivers() {
-        assertThrows(IllegalArgumentException.class, () -> pending().startPreparation().sendOutForDelivery());
+        assertThrows(IllegalArgumentException.class, () -> pending().confirm().startPreparation().markReady().sendOutForDelivery());
         assertThrows(IllegalArgumentException.class, () -> pending().cancel().assignDriver("D1"));
         for (OrderStatus status : List.of(OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) {
             assertThrows(IllegalArgumentException.class, () -> new Order("O1", "c", "R1", "address", pending().getItems(), status));

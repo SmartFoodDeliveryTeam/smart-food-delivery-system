@@ -52,7 +52,7 @@ class Sprint3MainTest {
 
     @Test
     void managerAssignsNearestAndCompletesDeliveryWithCustomerNotifications() {
-        String output = runMain("manager\nmanager123\n7\n8\nO1\n1\n7\n6\nO1\n9\nO1\n10\nO1\n7\n0\n");
+        String output = runMain("manager\nmanager123\n7\n8\nO1\n1\n7\n11\nO1\n6\nO1\n12\nO1\n9\nO1\n10\nO1\n7\n0\n");
         assertTrue(output.contains("D1 - Ahmad - AVAILABLE"));
         assertTrue(output.contains("D1 - Ahmad - BUSY"));
         assertTrue(output.contains("Notification to customer: Driver D1 assigned to order O1"));

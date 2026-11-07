@@ -25,7 +25,7 @@ class OrderFormatCompatibilityTest {
         assertEquals(new BigDecimal("36.00"), original.getTotal());
         assertEquals(legacy, Files.readString(file));
         orders.save(original.assignDriver("D1"));
-        assertTrue(Files.readString(file).startsWith("v2|"));
+        assertTrue(Files.readString(file).startsWith("v3|"));
         Order reloaded = new FileOrderRepository(file).findById("O1").orElseThrow();
         assertEquals("D1", reloaded.getDriverId());
         assertEquals(original.getItems(), reloaded.getItems());

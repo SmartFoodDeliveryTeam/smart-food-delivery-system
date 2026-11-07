@@ -97,7 +97,7 @@ class DriverAssignmentServiceTest {
     @Test
     void alreadyAssignedAndTerminalOrdersAreRejectedWithoutReadingCandidates() {
         for (Order order : List.of(pending().assignDriver("D1"), pending().cancel(),
-                pending().assignDriver("D1").startPreparation().sendOutForDelivery().markDelivered())) {
+                pending().assignDriver("D1").confirm().startPreparation().markReady().sendOutForDelivery().markDelivered())) {
             when(orders.findById("O1")).thenReturn(Optional.of(order));
             assertThrows(IllegalArgumentException.class, () -> service.assignDriver(manager, "O1", strategy));
         }

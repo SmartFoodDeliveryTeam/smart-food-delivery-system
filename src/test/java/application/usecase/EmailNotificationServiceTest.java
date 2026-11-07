@@ -43,7 +43,7 @@ class EmailNotificationServiceTest {
         Order order = new Order("O1", "customer", "R1", "Nablus;Street;1",
                 List.of(new OrderItem("M1", "Meal", BigDecimal.TEN, 2)), OrderStatus.PENDING, "D1");
         observer.onOrderEvent(new OrderEvent(OrderEvent.Type.DRIVER_ASSIGNED, order, order.getStatus()));
-        Order out = order.startPreparation().sendOutForDelivery();
+        Order out = order.confirm().startPreparation().markReady().sendOutForDelivery();
         observer.onOrderEvent(new OrderEvent(OrderEvent.Type.STATUS_CHANGED, out, OrderStatus.PREPARING));
         observer.onOrderEvent(new OrderEvent(OrderEvent.Type.STATUS_CHANGED, out.markDelivered(), OrderStatus.OUT_FOR_DELIVERY));
         verify(sender).sendEmail("customer@example.test", "Smart Food Delivery - Order update", "Driver D1 assigned to order O1");

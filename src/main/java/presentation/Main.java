@@ -1,33 +1,36 @@
 package presentation;
 
-import java.nio.file.Path;
-import java.util.List;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Scanner;
-
 import application.usecase.AuthService;
 import application.usecase.CatalogService;
-import application.usecase.OrderService;
+import application.usecase.CheckoutService;
+import application.usecase.CustomerNotificationObserver;
 import application.usecase.DriverAssignmentService;
 import application.usecase.OrderEventPublisher;
-import application.usecase.CustomerNotificationObserver;
+import application.usecase.OrderService;
 import domain.model.Driver;
-import domain.policy.DriverSelectionStrategy;
-import domain.policy.NearestDriverStrategy;
-import domain.policy.FastestDriverStrategy;
-import infrastructure.persistence.FileDriverRepository;
-import infrastructure.notification.NotificationFactory;
+import domain.model.MenuItem;
 import domain.model.Order;
 import domain.model.OrderItem;
-import domain.model.Role;
-import domain.model.MenuItem;
 import domain.model.Restaurant;
+import domain.model.Role;
 import domain.model.User;
+import domain.policy.*;
+import domain.policy.DriverSelectionStrategy;
+import domain.policy.FastestDriverStrategy;
+import domain.policy.NearestDriverStrategy;
+import infrastructure.notification.NotificationFactory;
+import infrastructure.payment.CashPaymentService;
+import infrastructure.persistence.FileDeliveryPolicy;
+import infrastructure.persistence.FileDriverRepository;
+import infrastructure.persistence.FileOrderRepository;
 import infrastructure.persistence.FileRestaurantRepository;
 import infrastructure.persistence.FileUserRepository;
-import infrastructure.persistence.FileOrderRepository;
-import infrastructure.persistence.FileDeliveryPolicy;
+import java.math.BigDecimal;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Scanner;
 
 public class Main {
     public static void main(String[] args) {
@@ -49,13 +52,18 @@ public class Main {
                     new CustomerNotificationObserver(NotificationFactory.create(users, notificationSettings))));
             DriverAssignmentService assignments = new DriverAssignmentService(
                     new FileDriverRepository(dataDirectory.resolve("drivers.txt"), orderStorage), orderStorage, events);
+            CheckoutService checkout = new CheckoutService(orderStorage,
+                    DeliveryPricingStrategy.perKm(new BigDecimal("2.00")), new CashPaymentService());
             OrderService orders = null;
             while (true) {
                 System.out.println("\n1. View restaurants\n2. View menu"
                         + "\n3. Place order\n4. View order\n5. Cancel order");
                 if (user.getRole() == Role.MANAGER) {
                     System.out.println("6. Start preparation\n7. View drivers\n8. Assign driver"
-                            + "\n9. Send out for delivery\n10. Mark delivered");
+                            + "\n9. Send out for delivery\n10. Mark delivered\n11. Confirm order\n12. Mark ready");
+                }
+                if (user.getRole() == Role.CUSTOMER) {
+                    System.out.println("13. Calculate bill\n14. Pay cash");
                 }
                 System.out.println("0. Exit");
                 String choice = readInput(scanner, "Choose: ");
@@ -63,7 +71,7 @@ public class Main {
                     return;
                 }
                 try {
-                    if (List.of("3", "4", "5", "6", "9", "10").contains(choice) && orders == null) {
+                    if (List.of("3", "4", "5", "6", "9", "10", "11", "12").contains(choice) && orders == null) {
                         orders = new OrderService(restaurants,
                                 orderStorage, FileDeliveryPolicy.load(dataDirectory.resolve("delivery-policy.txt")), events);
                     }
@@ -78,7 +86,7 @@ public class Main {
                         showMenu(catalog, id);
                     }
                     case "3" -> placeOrder(scanner, catalog, orders, user);
-                    case "4", "5", "6", "9", "10" -> {
+                    case "4", "5", "6", "9", "10", "11", "12" -> {
                         String id = readInput(scanner, "Order ID: ");
                         if (id == null) {
                             return;
@@ -88,9 +96,19 @@ public class Main {
                             case "5" -> orders.cancelOrder(user, id.trim());
                             case "6" -> orders.startPreparation(user, id.trim());
                             case "9" -> orders.sendOutForDelivery(user, id.trim());
+                            case "11" -> orders.confirmOrder(user, id.trim());
+                            case "12" -> orders.markReady(user, id.trim());
                             default -> orders.markDelivered(user, id.trim());
                         };
                         printOrder(order);
+                    }
+                    case "13" -> calculateBill(scanner, checkout, user);
+                    case "14" -> {
+                        String id = readInput(scanner, "Order ID: ");
+                        String cash = readInput(scanner, "Cash received (NIS): ");
+                        if (id != null && cash != null) {
+                            printOrder(checkout.payCash(user, id.trim(), new BigDecimal(cash.trim())));
+                        }
                     }
                     case "7" -> showDrivers(assignments, user);
                     case "8" -> assignDriver(scanner, assignments, user);
@@ -103,6 +121,24 @@ public class Main {
         } catch (IllegalStateException e) {
             System.out.println("Data error: " + e.getMessage());
         }
+    }
+
+    private static void calculateBill(Scanner scanner, CheckoutService checkout, User user) {
+        String id = readInput(scanner, "Order ID: ");
+        String distance = readInput(scanner, "Delivery distance (km): ");
+        System.out.println("1. Normal\n2. Peak hour\n3. Express\n4. Promotional (10%)");
+        String choice = readInput(scanner, "Pricing: ");
+        if (id == null || distance == null || choice == null) {
+            return;
+        }
+        PricingStrategy pricing = switch (choice.trim()) {
+            case "1" -> PricingStrategy.NORMAL;
+            case "2" -> PricingStrategy.PEAK_HOUR;
+            case "3" -> PricingStrategy.EXPRESS;
+            case "4" -> PricingStrategy.promotional(DiscountStrategy.percentage(BigDecimal.TEN));
+            default -> throw new IllegalArgumentException("Invalid pricing strategy");
+        };
+        printOrder(checkout.priceOrder(user, id.trim(), new BigDecimal(distance.trim()), pricing));
     }
 
     private static User login(Scanner scanner, AuthService auth) {
@@ -241,6 +277,13 @@ public class Main {
             System.out.println(item.name() + " x " + item.quantity() + " @ "
                     + item.unitPrice().toPlainString() + " = " + item.subtotal().toPlainString() + " NIS");
         }
+        if (order.getBill() != null) {
+            System.out.println("Pricing: " + order.getBill().pricing());
+            System.out.println("Delivery fee: " + order.getBill().deliveryFee() + " NIS");
+            System.out.println("Discount: " + order.getBill().discount() + " NIS");
+            System.out.println("Final bill: " + order.getBill().total() + " NIS");
+        }
+        System.out.println("Payment: " + order.getPaymentStatus());
         System.out.println("Total: " + order.getTotal().toPlainString() + " NIS");
     }
 

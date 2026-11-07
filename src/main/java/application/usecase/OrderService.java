@@ -4,8 +4,8 @@ import application.port.OrderRepository;
 import application.port.RestaurantRepository;
 import domain.model.MenuItem;
 import domain.model.Order;
-import domain.model.OrderItem;
 import domain.model.OrderEvent;
+import domain.model.OrderItem;
 import domain.model.OrderStatus;
 import domain.model.Restaurant;
 import domain.model.Role;
@@ -84,6 +84,24 @@ public class OrderService {
         requireCustomer(customer);
         Order before = getOrder(customer, id);
         return saveStatusChange(before, before.cancel());
+    }
+
+    public Order confirmOrder(User manager, String id) {
+        requireManager(manager);
+        Order before = getOrder(manager, id);
+        return saveStatusChange(before, before.confirm());
+    }
+
+    public Order markReady(User manager, String id) {
+        requireManager(manager);
+        Order before = getOrder(manager, id);
+        return saveStatusChange(before, before.markReady());
+    }
+
+    private void requireManager(User user) {
+        if (user == null || user.getRole() != Role.MANAGER) {
+            throw new IllegalArgumentException("Only a manager can update order status");
+        }
     }
 
     public Order startPreparation(User manager, String id) {

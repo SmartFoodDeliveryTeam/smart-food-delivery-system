@@ -58,6 +58,7 @@ class OrderNotificationTest {
         Order cancelled = service.cancelOrder(customer, "O1");
         verify(orders).save(cancelled);
         verify(notifications).notifyCustomer("customer", "Order O1 status: CANCELLED");
+        when(orders.findById("O1")).thenReturn(Optional.of(order(OrderStatus.CONFIRMED)));
         Order preparing = service.startPreparation(manager, "O1");
         verify(orders).save(preparing);
         verify(notifications).notifyCustomer("customer", "Order O1 status: PREPARING");
@@ -65,7 +66,7 @@ class OrderNotificationTest {
 
     @Test
     void outForDeliveryAndDeliveredNotifyAfterTheirStatusesAreSaved() {
-        when(orders.findById("O1")).thenReturn(Optional.of(order(OrderStatus.PREPARING)));
+        when(orders.findById("O1")).thenReturn(Optional.of(order(OrderStatus.READY)));
         Order out = service.sendOutForDelivery(manager, "O1");
         assertEquals(OrderStatus.OUT_FOR_DELIVERY, out.getStatus());
         var sequence = inOrder(orders, notifications);
@@ -100,7 +101,7 @@ class OrderNotificationTest {
         assertThrows(IllegalArgumentException.class,
                 () -> service.placeOrder(customer, "R1", Map.of(), "Nablus;Street;1"));
         verify(orders, never()).save(any());
-        when(orders.findById("O1")).thenReturn(Optional.of(order(OrderStatus.PREPARING)));
+        when(orders.findById("O1")).thenReturn(Optional.of(order(OrderStatus.READY)));
         doThrow(new IllegalStateException("Disk unavailable")).when(orders).save(any());
         assertThrows(IllegalStateException.class, () -> service.sendOutForDelivery(manager, "O1"));
         verifyNoInteractions(notifications);

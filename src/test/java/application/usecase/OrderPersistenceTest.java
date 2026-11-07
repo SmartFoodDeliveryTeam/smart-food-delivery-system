@@ -46,6 +46,7 @@ class OrderPersistenceTest {
         var loaded = restarted.getOrder(customer, id);
         assertEquals(new BigDecimal("46.50"), loaded.getTotal());
         assertTrue(loaded.getItems().stream().anyMatch(item -> item.name().equals("Meal")));
+        restarted.confirmOrder(manager, id);
         restarted.startPreparation(manager, id);
         String preparing = Files.readString(orders);
         assertThrows(IllegalArgumentException.class, () -> restarted.cancelOrder(customer, id));

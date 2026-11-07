@@ -92,8 +92,10 @@ class DriverAssignmentPersistenceTest {
         String id = created.getId();
         assignments.assignDriver(manager, id, new NearestDriverStrategy());
         verify(notifications).notifyCustomer("customer", "Driver D1 assigned to order " + id);
+        service.confirmOrder(manager, id);
         service.startPreparation(manager, id);
         assertEquals(DriverStatus.BUSY, drivers.findAll().get(0).status());
+        service.markReady(manager, id);
         service.sendOutForDelivery(manager, id);
         assertEquals(DriverStatus.BUSY, drivers.findAll().get(0).status());
         verify(notifications).notifyCustomer("customer", "Order " + id + " is out for delivery");

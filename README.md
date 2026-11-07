@@ -1,6 +1,6 @@
 [![Java CI](https://github.com/AleenShaer/smart-food-delivery-system/actions/workflows/ci.yml/badge.svg)](https://github.com/AleenShaer/smart-food-delivery-system/actions/workflows/ci.yml)
 
-# Smart Food Delivery - Sprint 4
+# Smart Food Delivery - Sprint 5
 
 Java 17 console application with Maven, JUnit 5, Mockito, JaCoCo and UTF-8 TXT persistence.
 
@@ -33,6 +33,7 @@ These are demo accounts with plain-text passwords.
 | 9, 10 | Send out for delivery; mark Delivered | Manager |
 | 11, 12 | Confirm order; mark Ready | Manager |
 | 13, 14 | Calculate bill; record cash payment | Customer |
+| 15 | Place Standard, Express or Scheduled order | Customer |
 | 0 | Exit | Both |
 
 Orders follow `PENDING -> CONFIRMED -> PREPARING -> READY -> OUT_FOR_DELIVERY -> DELIVERED`.
@@ -63,6 +64,31 @@ Rejected or repeated payments do not save a Paid status. There is no external ca
 Record payment before marking an order Delivered; prepayment is not required by the lifecycle.
 Option 3 initially records zero distance; enter the delivery distance when calculating its bill before assigning a driver.
 
+## Order and driver types
+
+Option 15 creates Standard, Express or Scheduled orders with a delivery distance.
+Scheduled delivery requires a future ISO-8601 time with an offset, such as `2027-01-01T12:00:00+02:00`.
+`OrderService` accepts a Java `Clock`, which is mocked in the scheduling tests.
+Express orders add 5.00 NIS to delivery; selecting Express pricing does not charge this fee twice.
+
+| Driver | Maximum delivery distance | Maximum item units |
+| --- | --- | --- |
+| Bicycle | 5 km | 10 |
+| Motorcycle | 20 km | 30 |
+| Car | 100 km | 200 |
+| Electric | Remaining range | 200 |
+
+Limits are inclusive project assumptions. Driver rules use the order delivery distance, not pickup distance.
+Only available drivers for the selected restaurant that support its distance and quantity are considered.
+Original six-field driver rows default to Car. Optional eight-field rows use:
+
+```text
+id|name|status|restaurantId|pickupDistanceKm|pickupMinutes|type|remainingRangeKm
+E1|Lina|AVAILABLE|R1|2.00|4|ELECTRIC|35
+```
+
+Types are BICYCLE, MOTORCYCLE, CAR and ELECTRIC; range is required for Electric.
+
 ## Storage and notifications
 
 Required data files are in `data/`. Addresses use `city;street;building`, with three nonblank parts.
@@ -70,7 +96,7 @@ Required data files are in `data/`. Addresses use `city;street;building`, with t
 The checks, original catalog format and item price/name snapshots remain in place.
 A missing `orders.txt` is empty and created on first successful save.
 
-v3 adds the stored bill, payment status and delivery distance and reads original and v2 rows.
+v4 adds order type and scheduled time and reads original, v2 and v3 rows.
 Reading does not rewrite a file. Saving upgrades rows atomically; back up runtime data before using an older application.
 Stored bills and payment status survive restarts. Corrupt rows are rejected without overwriting the existing file.
 The console application supports one process/writer.
@@ -79,6 +105,7 @@ Customer notifications use the existing Observer and NotificationService boundar
 Optional SMTP email uses NOTIFICATION_MODE=email and the SMTP_HOST, SMTP_USER, SMTP_PASSWORD,
 SMTP_FROM, SMTP_PORT and SMTP_SECURITY settings in the environment or ignored `.env` file.
 SMTP_FROM must be an email address; security is starttls or ssl. Customer emails are the optional fourth users.txt field.
+Restaurant and assigned-driver messages use one console observer.
 
 ## Architecture and verification
 
@@ -91,3 +118,10 @@ The original User Javadoc example remains unchanged.
 `mvn clean verify` runs all tests, packages the executable JAR and enforces the original 80% instruction, line and branch limits.
 Reports are in `target/surefire-reports/` and `target/site/jacoco/index.html`.
 Tests cover valid/invalid state transitions, pricing, payment failures, persistence compatibility and console flows.
+Sprint 5 also tests mocked time, order types, driver distance/capacity/range limits and scheduling.
+
+## SonarQube
+
+The manual `SonarQube analysis` workflow requires the `SONAR_TOKEN` repository secret and a reachable server URL.
+It builds the project, imports the JaCoCo XML report and waits for the server quality gate.
+This workflow has been configured, but a server analysis has not been run locally.

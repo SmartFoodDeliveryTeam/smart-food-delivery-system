@@ -15,6 +15,36 @@ class OrderFormatCompatibilityTest {
     @TempDir Path directory;
 
     @Test
+    void actualVersionTwoAndThreeRowsRemainReadable() throws Exception {
+        Path file = directory.resolve("orders.txt");
+        String identity = "TzE=|Y3VzdG9tZXI=|UjE=|TmFibHVzO1N0cmVldDsx|PENDING|RDE=";
+        String items = "TTE=|TWVhbA==|18.00|2";
+        Files.writeString(file, "v2|" + identity + "|" + items);
+        Order v2 = new FileOrderRepository(file).findById("O1").orElseThrow();
+        assertEquals("D1", v2.getDriverId());
+        assertEquals("STANDARD", v2.getType().name());
+        assertNull(v2.getBill());
+        Files.writeString(file, "v3|" + identity + "|36.00|4.00|0.00|Tk9STUFM|PAID|2|-|" + items);
+        Order v3 = new FileOrderRepository(file).findById("O1").orElseThrow();
+        assertEquals(PaymentStatus.PAID, v3.getPaymentStatus());
+        assertEquals(new BigDecimal("40.00"), v3.getBill().total());
+        assertEquals(new BigDecimal("2"), v3.getDistanceKm());
+        assertEquals("STANDARD", v3.getType().name());
+    }
+
+    @Test
+    void invalidScheduledTimeInVersionFourIsReportedWithoutOverwriting() throws Exception {
+        Path file = directory.resolve("orders.txt");
+        String prefix = "v4|TzE=|Y3VzdG9tZXI=|UjE=|TmFibHVzO1N0cmVldDsx|PENDING||||||UNPAID|2|";
+        for (String type : new String[]{"SCHEDULED|invalid", "STANDARD|2027-01-01T00:00:00Z", "UNKNOWN|"}) {
+            String row = prefix + type + "|TTE=|TWVhbA==|18.00|2";
+            Files.writeString(file, row);
+            assertThrows(IllegalStateException.class, () -> new FileOrderRepository(file).findAll());
+            assertEquals(row, Files.readString(file));
+        }
+    }
+
+    @Test
     void legacyOrdersMigrateOnSaveWithoutChangingSnapshotsOrIds() throws Exception {
         Path file = directory.resolve("orders.txt");
         String legacy = "TzE=|Y3VzdG9tZXI=|UjE=|TmFibHVzO1N0cmVldDsx|PENDING|TTE=|TWVhbA==|18.00|2\n";
@@ -25,7 +55,7 @@ class OrderFormatCompatibilityTest {
         assertEquals(new BigDecimal("36.00"), original.getTotal());
         assertEquals(legacy, Files.readString(file));
         orders.save(original.assignDriver("D1"));
-        assertTrue(Files.readString(file).startsWith("v3|"));
+        assertTrue(Files.readString(file).startsWith("v4|"));
         Order reloaded = new FileOrderRepository(file).findById("O1").orElseThrow();
         assertEquals("D1", reloaded.getDriverId());
         assertEquals(original.getItems(), reloaded.getItems());

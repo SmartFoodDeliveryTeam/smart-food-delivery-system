@@ -26,7 +26,13 @@ public class CheckoutService {
         if (pricing == null) {
             throw new IllegalArgumentException("Pricing strategy is required");
         }
-        Bill bill = pricing.calculate(order.getTotal(), deliveryPricing.calculate(distance));
+        BigDecimal fee = deliveryPricing.calculate(distance);
+        if (order.getDriverId() != null && distance.compareTo(order.getDistanceKm()) != 0) {
+            throw new IllegalArgumentException("Delivery distance cannot change after driver assignment");
+        }
+        Bill calculated = pricing.calculate(order.getTotal(), fee);
+        BigDecimal typeFee = calculated.pricing().equals("EXPRESS") ? BigDecimal.ZERO : order.getType().additionalFee();
+        Bill bill = new Bill(calculated.subtotal(), calculated.deliveryFee().add(typeFee), calculated.discount(), calculated.pricing());
         Order priced = order.withBill(bill, distance);
         orders.save(priced);
         return priced;

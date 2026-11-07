@@ -36,7 +36,7 @@ public class DriverAssignmentService {
         if (!order.canAssignDriver()) {
             throw new IllegalArgumentException("Order already has a driver or does not accept assignment");
         }
-        List<Driver> candidates = drivers.findAll();
+        List<Driver> candidates = drivers.findAll().stream().filter(driver -> driver.type().supports(order)).toList();
         Driver selected = strategy.select(order.getRestaurantId(), candidates)
                 .orElseThrow(() -> new IllegalArgumentException("No eligible driver is available"));
         if (!candidates.contains(selected) || !selected.canServe(order.getRestaurantId())) {

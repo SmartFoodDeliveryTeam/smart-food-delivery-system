@@ -2,7 +2,7 @@ package infrastructure.persistence;
 
 import application.port.DriverRepository;
 import application.port.OrderRepository;
-import domain.model.Driver;
+import domain.model.*;
 import domain.model.DriverStatus;
 import domain.model.Order;
 import java.io.IOException;
@@ -25,6 +25,16 @@ public class FileDriverRepository implements DriverRepository {
         this.orders = orders;
     }
 
+    private DriverType parseType(String type, String range) {
+        return switch (type) {
+            case "BICYCLE" -> new BicycleDriver();
+            case "MOTORCYCLE" -> new MotorcycleDriver();
+            case "CAR" -> new CarDriver();
+            case "ELECTRIC" -> new ElectricVehicleDriver(new BigDecimal(range));
+            default -> throw new IllegalArgumentException("Unknown driver type: " + type);
+        };
+    }
+
     @Override
     public List<Driver> findAll() {
         try {
@@ -35,11 +45,11 @@ public class FileDriverRepository implements DriverRepository {
                     continue;
                 }
                 String[] fields = line.split("\\|", -1);
-                if (fields.length != 6) {
+                if (fields.length != 6 && fields.length != 8) {
                     throw new IllegalArgumentException("Expected six driver fields");
                 }
                 Driver driver = new Driver(fields[0], fields[1], DriverStatus.valueOf(fields[2]), fields[3],
-                        new BigDecimal(fields[4]), Integer.parseInt(fields[5]));
+                        new BigDecimal(fields[4]), Integer.parseInt(fields[5]), fields.length == 6 ? new CarDriver() : parseType(fields[6], fields[7]));
                 if (!ids.add(driver.id())) {
                     throw new IllegalArgumentException("Duplicate driver ID: " + driver.id());
                 }

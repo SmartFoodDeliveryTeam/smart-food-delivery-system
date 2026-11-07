@@ -7,10 +7,14 @@ import domain.model.Order;
 import domain.model.OrderEvent;
 import domain.model.OrderItem;
 import domain.model.OrderStatus;
+import domain.model.OrderType;
 import domain.model.Restaurant;
 import domain.model.Role;
+import domain.model.StandardOrder;
 import domain.model.User;
 import domain.policy.DeliveryPolicy;
+import java.math.BigDecimal;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +25,7 @@ public class OrderService {
     private final OrderRepository orders;
     private final DeliveryPolicy policy;
     private final OrderEventPublisher events;
+    private final Clock clock;
 
     public OrderService(RestaurantRepository restaurants, OrderRepository orders, DeliveryPolicy policy) {
         this(restaurants, orders, policy, new OrderEventPublisher(List.of()));
@@ -28,6 +33,12 @@ public class OrderService {
 
     public OrderService(RestaurantRepository restaurants, OrderRepository orders, DeliveryPolicy policy,
                         OrderEventPublisher events) {
+        this(restaurants, orders, policy, events, Clock.systemUTC());
+    }
+
+    public OrderService(RestaurantRepository restaurants, OrderRepository orders, DeliveryPolicy policy,
+                        OrderEventPublisher events, Clock clock) {
+        this.clock = java.util.Objects.requireNonNull(clock);
         this.restaurants = restaurants;
         this.orders = orders;
         this.policy = policy;
@@ -35,7 +46,16 @@ public class OrderService {
     }
 
     public Order placeOrder(User customer, String restaurantId, Map<String, Integer> quantities, String address) {
+        return placeOrder(customer, restaurantId, quantities, address, new StandardOrder(), BigDecimal.ZERO);
+    }
+
+    public Order placeOrder(User customer, String restaurantId, Map<String, Integer> quantities, String address,
+                            OrderType type, BigDecimal distance) {
         requireCustomer(customer);
+        if (type == null) {
+            throw new IllegalArgumentException("Order type is required");
+        }
+        type.validate(clock.instant());
         requireId(restaurantId, "Restaurant ID");
         if (quantities == null || quantities.isEmpty()) {
             throw new IllegalArgumentException("Order must contain at least one item");
@@ -63,7 +83,7 @@ public class OrderService {
             items.add(new OrderItem(item.getId(), item.getName(), item.getPrice(), entry.getValue()));
         }
         Order order = new Order(UUID.randomUUID().toString(), customer.getUsername(), restaurantId,
-                address, items, OrderStatus.PENDING);
+                address, items, OrderStatus.PENDING, null, null, domain.model.PaymentStatus.UNPAID, distance, type);
         policy.validate(restaurantId, address, order.getTotal());
         return saveStatusChange(null, order);
     }

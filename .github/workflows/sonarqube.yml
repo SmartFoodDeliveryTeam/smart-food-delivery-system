@@ -1,0 +1,46 @@
+name: SonarQube analysis
+
+on:
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: SonarQube server URL accessible to the runner
+        required: true
+        type: string
+      project_key:
+        description: SonarQube project key
+        required: true
+        default: smart-food-delivery-system
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SONAR_HOST_URL: ${{ inputs.server_url }}
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_PROJECT_KEY: ${{ inputs.project_key }}
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v6.1.0
+        with:
+          fetch-depth: 0
+      - name: Set up Java
+        uses: actions/setup-java@v6.1.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Check authentication
+        run: test -n "$SONAR_TOKEN"
+      - name: Verify and analyze
+        run: >-
+          mvn -B -ntp clean verify
+          org.sonarsource.scanner.maven:sonar-maven-plugin:5.6.0.6792:sonar
+          -Dsonar.projectKey="$SONAR_PROJECT_KEY"
+          -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
+          -Dsonar.qualitygate.wait=true

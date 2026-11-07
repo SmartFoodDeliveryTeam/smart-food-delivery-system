@@ -1,8 +1,8 @@
 package infrastructure.persistence;
 
 import application.port.OrderRepository;
+import domain.model.*;
 import domain.model.Bill;
-import domain.model.Order;
 import domain.model.OrderItem;
 import domain.model.OrderStatus;
 import domain.model.PaymentStatus;
@@ -12,6 +12,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.DateTimeException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -74,9 +76,10 @@ public class FileOrderRepository implements OrderRepository {
                     continue;
                 }
                 String[] fields = line.split("\\|", -1);
-                boolean priced = fields[0].equals("v3");
+                boolean typed = fields[0].equals("v4");
+                boolean priced = typed || fields[0].equals("v3");
                 boolean versioned = priced || fields[0].equals("v2");
-                int itemStart = priced ? 14 : versioned ? 7 : 5;
+                int itemStart = typed ? 15 : priced ? 14 : versioned ? 7 : 5;
                 if (fields.length < itemStart + 4 || (fields.length - itemStart) % 4 != 0) {
                     throw new IllegalArgumentException("Wrong number of order fields");
                 }
@@ -92,19 +95,20 @@ public class FileOrderRepository implements OrderRepository {
                         priced && !fields[7].isEmpty() ? new Bill(new BigDecimal(fields[7]), new BigDecimal(fields[8]),
                                 new BigDecimal(fields[9]), decode(fields[10])) : null,
                         priced ? PaymentStatus.valueOf(fields[11]) : PaymentStatus.UNPAID,
-                        priced ? new BigDecimal(fields[12]) : BigDecimal.ZERO);
+                        priced ? new BigDecimal(fields[12]) : BigDecimal.ZERO,
+                        typed ? parseType(fields[13], fields[14]) : new StandardOrder());
                 if (orders.putIfAbsent(order.getId(), order) != null) {
                     throw new IllegalArgumentException("Duplicate order ID");
                 }
             }
             return orders;
-        } catch (IOException | IllegalArgumentException e) {
+        } catch (IOException | IllegalArgumentException | DateTimeException e) {
             throw new IllegalStateException("Cannot read orders file: " + file, e);
         }
     }
 
     private String serialize(Order order) {
-        StringBuilder row = new StringBuilder("v3|").append(encode(order.getId())).append('|')
+        StringBuilder row = new StringBuilder("v4|").append(encode(order.getId())).append('|')
                 .append(encode(order.getCustomerUsername())).append('|')
                 .append(encode(order.getRestaurantId())).append('|')
                 .append(encode(order.getDeliveryAddress())).append('|').append(order.getStatus()).append('|')
@@ -114,12 +118,25 @@ public class FileOrderRepository implements OrderRepository {
                 .append(bill == null ? "" : bill.deliveryFee()).append('|')
                 .append(bill == null ? "" : bill.discount()).append('|')
                 .append(bill == null ? "" : encode(bill.pricing())).append('|')
-                .append(order.getPaymentStatus()).append('|').append(order.getDistanceKm()).append('|').append("-");
+                .append(order.getPaymentStatus()).append('|').append(order.getDistanceKm()).append('|').append(order.getType().name()).append('|')
+                .append(order.getType().scheduledTime() == null ? "" : order.getType().scheduledTime());
         for (OrderItem item : order.getItems()) {
             row.append('|').append(encode(item.itemId())).append('|').append(encode(item.name()))
                     .append('|').append(item.unitPrice().toPlainString()).append('|').append(item.quantity());
         }
         return row.toString();
+    }
+
+    private OrderType parseType(String name, String scheduledTime) {
+        if (!name.equals("SCHEDULED") && !scheduledTime.isEmpty()) {
+            throw new IllegalArgumentException("Unexpected scheduled delivery time");
+        }
+        return switch (name) {
+            case "STANDARD" -> new StandardOrder();
+            case "EXPRESS" -> new ExpressOrder();
+            case "SCHEDULED" -> new ScheduledOrder(Instant.parse(scheduledTime));
+            default -> throw new IllegalArgumentException("Unknown order type: " + name);
+        };
     }
 
     private String encode(String value) {

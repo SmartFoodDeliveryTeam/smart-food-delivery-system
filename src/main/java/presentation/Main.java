@@ -8,17 +8,24 @@ import application.usecase.DriverAssignmentService;
 import application.usecase.OrderEventPublisher;
 import application.usecase.OrderService;
 import domain.model.Driver;
+import domain.model.ExpressOrder;
 import domain.model.MenuItem;
 import domain.model.Order;
 import domain.model.OrderItem;
+import domain.model.OrderType;
 import domain.model.Restaurant;
 import domain.model.Role;
+import domain.model.ScheduledOrder;
+import domain.model.StandardOrder;
 import domain.model.User;
-import domain.policy.*;
+import domain.policy.DeliveryPricingStrategy;
+import domain.policy.DiscountStrategy;
 import domain.policy.DriverSelectionStrategy;
 import domain.policy.FastestDriverStrategy;
 import domain.policy.NearestDriverStrategy;
+import domain.policy.PricingStrategy;
 import infrastructure.notification.NotificationFactory;
+import infrastructure.notification.OperationsNotificationObserver;
 import infrastructure.payment.CashPaymentService;
 import infrastructure.persistence.FileDeliveryPolicy;
 import infrastructure.persistence.FileDriverRepository;
@@ -27,6 +34,9 @@ import infrastructure.persistence.FileRestaurantRepository;
 import infrastructure.persistence.FileUserRepository;
 import java.math.BigDecimal;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,7 +59,8 @@ public class Main {
             }
             Map<String, String> notificationSettings = NotificationFactory.loadSettings(Path.of("."), System.getenv());
             OrderEventPublisher events = new OrderEventPublisher(List.of(
-                    new CustomerNotificationObserver(NotificationFactory.create(users, notificationSettings))));
+                    new CustomerNotificationObserver(NotificationFactory.create(users, notificationSettings)),
+                    new OperationsNotificationObserver()));
             DriverAssignmentService assignments = new DriverAssignmentService(
                     new FileDriverRepository(dataDirectory.resolve("drivers.txt"), orderStorage), orderStorage, events);
             CheckoutService checkout = new CheckoutService(orderStorage,
@@ -63,7 +74,7 @@ public class Main {
                             + "\n9. Send out for delivery\n10. Mark delivered\n11. Confirm order\n12. Mark ready");
                 }
                 if (user.getRole() == Role.CUSTOMER) {
-                    System.out.println("13. Calculate bill\n14. Pay cash");
+                    System.out.println("13. Calculate bill\n14. Pay cash\n15. Place typed order");
                 }
                 System.out.println("0. Exit");
                 String choice = readInput(scanner, "Choose: ");
@@ -71,9 +82,9 @@ public class Main {
                     return;
                 }
                 try {
-                    if (List.of("3", "4", "5", "6", "9", "10", "11", "12").contains(choice) && orders == null) {
+                    if (List.of("3", "4", "5", "6", "9", "10", "11", "12", "15").contains(choice) && orders == null) {
                         orders = new OrderService(restaurants,
-                                orderStorage, FileDeliveryPolicy.load(dataDirectory.resolve("delivery-policy.txt")), events);
+                                orderStorage, FileDeliveryPolicy.load(dataDirectory.resolve("delivery-policy.txt")), events, Clock.systemUTC());
                     }
                     switch (choice) {
                     case "1" -> showRestaurants(catalog);
@@ -86,6 +97,7 @@ public class Main {
                         showMenu(catalog, id);
                     }
                     case "3" -> placeOrder(scanner, catalog, orders, user);
+                    case "15" -> placeTypedOrder(scanner, catalog, orders, user);
                     case "4", "5", "6", "9", "10", "11", "12" -> {
                         String id = readInput(scanner, "Order ID: ");
                         if (id == null) {
@@ -188,7 +200,39 @@ public class Main {
         }
     }
 
+    private static void placeTypedOrder(Scanner scanner, CatalogService catalog, OrderService orders, User user) {
+        if (user.getRole() != Role.CUSTOMER) {
+            throw new IllegalArgumentException("A customer login is required");
+        }
+        System.out.println("1. Standard\n2. Express\n3. Scheduled");
+        String choice = readInput(scanner, "Order type: ");
+        if (choice == null) return;
+        OrderType type;
+        switch (choice.trim()) {
+            case "1" -> type = new StandardOrder();
+            case "2" -> type = new ExpressOrder();
+            case "3" -> {
+                String entered = readInput(scanner, "Delivery time (ISO-8601, e.g. 2027-01-01T12:00:00+02:00): ");
+                if (entered == null) return;
+                try {
+                    type = new ScheduledOrder(OffsetDateTime.parse(entered.trim()).toInstant());
+                } catch (DateTimeParseException e) {
+                    throw new IllegalArgumentException("Enter a valid delivery date, time and UTC offset");
+                }
+            }
+            default -> throw new IllegalArgumentException("Invalid order type");
+        }
+        String enteredDistance = readInput(scanner, "Delivery distance (km): ");
+        if (enteredDistance == null) return;
+        placeOrder(scanner, catalog, orders, user, type, new BigDecimal(enteredDistance.trim()));
+    }
+
     private static void placeOrder(Scanner scanner, CatalogService catalog, OrderService orders, User user) {
+        placeOrder(scanner, catalog, orders, user, new StandardOrder(), BigDecimal.ZERO);
+    }
+
+    private static void placeOrder(Scanner scanner, CatalogService catalog, OrderService orders, User user,
+                                    OrderType type, BigDecimal distance) {
         if (user.getRole() != Role.CUSTOMER) {
             throw new IllegalArgumentException("A customer login is required");
         }
@@ -229,7 +273,7 @@ public class Main {
         }
         String address = readInput(scanner, "Delivery address (city;street;building): ");
         if (address != null) {
-            printOrder(orders.placeOrder(user, restaurantId, quantities, address.trim()));
+            printOrder(orders.placeOrder(user, restaurantId, quantities, address.trim(), type, distance));
         }
     }
 
@@ -241,7 +285,7 @@ public class Main {
         for (Driver driver : drivers) {
             System.out.println(driver.id() + " - " + driver.name() + " - " + driver.status()
                     + " - " + driver.restaurantId() + " - " + driver.distanceKm().toPlainString()
-                    + " km - " + driver.pickupMinutes() + " min");
+                    + " km - " + driver.pickupMinutes() + " min - " + driver.type().name());
         }
     }
 
@@ -271,6 +315,11 @@ public class Main {
         System.out.println("Customer: " + order.getCustomerUsername());
         System.out.println("Restaurant: " + order.getRestaurantId());
         System.out.println("Address: " + order.getDeliveryAddress());
+        System.out.println("Order type: " + order.getType().name());
+        System.out.println("Distance: " + order.getDistanceKm() + " km");
+        if (order.getType().scheduledTime() != null) {
+            System.out.println("Scheduled delivery: " + order.getType().scheduledTime());
+        }
         System.out.println("Status: " + order.getStatus());
         System.out.println("Driver: " + (order.getDriverId() == null ? "Not assigned" : order.getDriverId()));
         for (OrderItem item : order.getItems()) {

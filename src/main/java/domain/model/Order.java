@@ -15,6 +15,7 @@ public final class Order {
     private final Bill bill;
     private final PaymentStatus paymentStatus;
     private final BigDecimal distanceKm;
+    private final OrderType type;
 
     public Order(String id, String customerUsername, String restaurantId, String deliveryAddress,
                  List<OrderItem> items, OrderStatus status) {
@@ -30,6 +31,13 @@ public final class Order {
     public Order(String id, String customerUsername, String restaurantId, String deliveryAddress,
                  List<OrderItem> items, OrderStatus status, String driverId, Bill bill,
                  PaymentStatus paymentStatus, BigDecimal distanceKm) {
+        this(id, customerUsername, restaurantId, deliveryAddress, items, status, driverId, bill,
+                paymentStatus, distanceKm, new StandardOrder());
+    }
+
+    public Order(String id, String customerUsername, String restaurantId, String deliveryAddress,
+                 List<OrderItem> items, OrderStatus status, String driverId, Bill bill,
+                 PaymentStatus paymentStatus, BigDecimal distanceKm, OrderType type) {
         if (id == null || id.isBlank() || customerUsername == null || customerUsername.isBlank()
                 || restaurantId == null || restaurantId.isBlank()
                 || deliveryAddress == null || deliveryAddress.isBlank()) {
@@ -54,6 +62,7 @@ public final class Order {
         if (paymentStatus == PaymentStatus.PAID && bill == null) {
             throw new IllegalArgumentException("A paid order requires a bill");
         }
+        this.type = Objects.requireNonNull(type, "Order type is required");
         this.bill = bill;
         this.paymentStatus = paymentStatus;
         this.distanceKm = distanceKm;
@@ -73,6 +82,9 @@ public final class Order {
     public List<OrderItem> getItems() { return items; }
     public OrderStatus getStatus() { return status; }
     public String getDriverId() { return driverId; }
+
+    public OrderType getType() { return type; }
+    public long getItemCount() { return items.stream().mapToLong(OrderItem::quantity).sum(); }
 
     public Bill getBill() { return bill; }
     public PaymentStatus getPaymentStatus() { return paymentStatus; }
@@ -163,6 +175,6 @@ public final class Order {
     private Order copy(OrderStatus nextStatus, String nextDriver, Bill nextBill,
                        PaymentStatus nextPayment, BigDecimal distance) {
         return new Order(id, customerUsername, restaurantId, deliveryAddress, items,
-                nextStatus, nextDriver, nextBill, nextPayment, distance);
+                nextStatus, nextDriver, nextBill, nextPayment, distance, type);
     }
 }

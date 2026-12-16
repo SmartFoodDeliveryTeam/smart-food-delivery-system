@@ -5,12 +5,19 @@
   <artifactId>smart-food-delivery</artifactId>
   <version>1.0-SNAPSHOT</version>
   <name>Smart Food Delivery Management System</name>
-  <properties>
+
+<properties>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <junit.version>5.10.0</junit.version>
     <mockito.version>5.20.0</mockito.version>
-  </properties>
+
+    <sonar.organization>SmartFoodDeliveryTeam</sonar.organization>
+    <sonar.projectKey>SmartFoodDeliveryTeam_smart-food-delivery-system</sonar.projectKey>
+    <sonar.host.url>https://sonarcloud.io</sonar.host.url>
+    <sonar.coverage.jacoco.xmlReportPaths>target/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
+</properties>
+
   <dependencies>
     <dependency><groupId>io.github.cdimascio</groupId><artifactId>dotenv-java</artifactId><version>3.2.0</version></dependency>
     <dependency><groupId>jakarta.mail</groupId><artifactId>jakarta.mail-api</artifactId><version>2.1.5</version></dependency>

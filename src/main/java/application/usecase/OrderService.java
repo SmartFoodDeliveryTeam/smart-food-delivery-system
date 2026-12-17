@@ -1,3 +1,4 @@
+
 package application.usecase;
 
 import application.port.OrderRepository;
@@ -119,31 +120,29 @@ public class OrderService {
     }
 
     private void requireManager(User user) {
+        requireManager(user, "Only a manager can update order status");
+    }
+
+    private void requireManager(User user, String errorMessage) {
         if (user == null || user.getRole() != Role.MANAGER) {
-            throw new IllegalArgumentException("Only a manager can update order status");
+            throw new IllegalArgumentException(errorMessage);
         }
     }
 
     public Order startPreparation(User manager, String id) {
-        if (manager == null || manager.getRole() != Role.MANAGER) {
-            throw new IllegalArgumentException("Only a manager can start preparation");
-        }
+        requireManager(manager, "Only a manager can start preparation");
         Order before = getOrder(manager, id);
         return saveStatusChange(before, before.startPreparation());
     }
 
     public Order sendOutForDelivery(User manager, String id) {
-        if (manager == null || manager.getRole() != Role.MANAGER) {
-            throw new IllegalArgumentException("Only a manager can send orders out for delivery");
-        }
+        requireManager(manager, "Only a manager can send orders out for delivery");
         Order before = getOrder(manager, id);
         return saveStatusChange(before, before.sendOutForDelivery());
     }
 
     public Order markDelivered(User manager, String id) {
-        if (manager == null || manager.getRole() != Role.MANAGER) {
-            throw new IllegalArgumentException("Only a manager can mark orders delivered");
-        }
+        requireManager(manager, "Only a manager can mark orders delivered");
         Order before = getOrder(manager, id);
         return saveStatusChange(before, before.markDelivered());
     }

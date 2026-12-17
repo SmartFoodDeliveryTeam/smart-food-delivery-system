@@ -41,7 +41,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Scanner;
-
+public class Main {
 private static final BigDecimal DELIVERY_RATE_PER_KM =
         new BigDecimal("2.00");
     public static void main(String[] args) {

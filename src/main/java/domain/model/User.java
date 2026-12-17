@@ -36,7 +36,7 @@ public class User {
         if (password == null || password.isBlank()) {
             throw new IllegalArgumentException("Password is required");
         }
-        if (email != null && !email.matches("[^\\s@|]+@[^\\s@|]+\\.[^\\s@|]+")) {
+        if (email != null && !email.matches("[^\\s@|]++@[^\\s@|][^\\s@|.]*+\\.[^\\s@|]++")) {
             throw new IllegalArgumentException("Invalid notification email address");
         }
         this.email = email;

@@ -1,8 +1,4 @@
 package presentation;
-import domain.model.Order;
-import domain.model.OrderItem;
-import domain.model.OrderStatus;
-import infrastructure.persistence.FileOrderRepository;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -12,13 +8,19 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import static org.junit.jupiter.api.Assertions.*;
+
+import domain.model.Order;
+import domain.model.OrderItem;
+import domain.model.OrderStatus;
+import infrastructure.persistence.FileOrderRepository;
 
 @ResourceLock("console")
 class Sprint3MainTest {

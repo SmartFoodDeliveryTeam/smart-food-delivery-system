@@ -42,7 +42,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Scanner;
 
-public class Main {
+private static final BigDecimal DELIVERY_RATE_PER_KM =
+        new BigDecimal("2.00");
     public static void main(String[] args) {
         Path dataDirectory = args.length == 0 ? Path.of("data") : Path.of(args[0]);
         FileUserRepository users = new FileUserRepository(dataDirectory.resolve("users.txt"));
@@ -64,7 +65,7 @@ public class Main {
             DriverAssignmentService assignments = new DriverAssignmentService(
                     new FileDriverRepository(dataDirectory.resolve("drivers.txt"), orderStorage), orderStorage, events);
             CheckoutService checkout = new CheckoutService(orderStorage,
-                    DeliveryPricingStrategy.perKm(new BigDecimal("2.00")), new CashPaymentService());
+                    DeliveryPricingStrategy.perKm(DELIVERY_RATE_PER_KM), new CashPaymentService());
             OrderService orders = null;
             while (true) {
                 System.out.println("\n1. View restaurants\n2. View menu"

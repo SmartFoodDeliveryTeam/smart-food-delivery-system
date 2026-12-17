@@ -66,28 +66,41 @@ public class OrderService {
         if (!restaurant.isOpen()) {
             throw new IllegalArgumentException("Restaurant is closed");
         }
-        List<OrderItem> items = new ArrayList<>();
-        for (Map.Entry<String, Integer> entry : quantities.entrySet()) {
-            requireId(entry.getKey(), "Item ID");
-            if (entry.getValue() == null || entry.getValue() <= 0) {
-                throw new IllegalArgumentException("Quantity must be a positive whole number");
-            }
-            List<MenuItem> matching = restaurant.getMenu().stream()
-                    .filter(item -> item.getId().equals(entry.getKey())).toList();
-            if (matching.size() != 1) {
-                throw new IllegalArgumentException("Item not found in selected restaurant: " + entry.getKey());
-            }
-            MenuItem item = matching.get(0);
-            if (!item.isAvailable()) {
-                throw new IllegalArgumentException("Item is unavailable: " + item.getName());
-            }
-            items.add(new OrderItem(item.getId(), item.getName(), item.getPrice(), entry.getValue()));
-        }
+        List<OrderItem> items = buildOrderItems(restaurant, quantities);
         Order order = new Order(UUID.randomUUID().toString(), customer.getUsername(), restaurantId,
                 address, items, OrderStatus.PENDING, null, null, domain.model.PaymentStatus.UNPAID, distance, type);
         policy.validate(restaurantId, address, order.getTotal());
         return saveStatusChange(null, order);
     }
+    
+private List<OrderItem> buildOrderItems(Restaurant restaurant, Map<String, Integer> quantities) {
+    List<OrderItem> items = new ArrayList<>();
+
+    for (Map.Entry<String, Integer> entry : quantities.entrySet()) {
+        requireId(entry.getKey(), "Item ID");
+
+        if (entry.getValue() == null || entry.getValue() <= 0) {
+            throw new IllegalArgumentException("Quantity must be a positive whole number");
+        }
+
+        List<MenuItem> matching = restaurant.getMenu().stream()
+                .filter(item -> item.getId().equals(entry.getKey())).toList();
+
+        if (matching.size() != 1) {
+            throw new IllegalArgumentException("Item not found in selected restaurant: " + entry.getKey());
+        }
+
+        MenuItem item = matching.get(0);
+
+        if (!item.isAvailable()) {
+            throw new IllegalArgumentException("Item is unavailable: " + item.getName());
+        }
+
+        items.add(new OrderItem(item.getId(), item.getName(), item.getPrice(), entry.getValue()));
+    }
+
+    return items;
+}
 
     public Order getOrder(User user, String id) {
         if (user == null) {
